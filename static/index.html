@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Copilot Figure Generator</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      --radius: 14px;
+      --mono: "SFMono-Regular", "Consolas", "Menlo", "Ubuntu Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 20% 20%, rgba(56,189,248,0.15), transparent 25%),
+                  radial-gradient(circle at 80% 0%, rgba(168,85,247,0.18), transparent 26%),
+                  radial-gradient(circle at 60% 70%, rgba(56,189,248,0.12), transparent 30%),
+                  var(--bg);
+      color: var(--text);
+      font-family: "Space Grotesk", "Sora", "Poppins", "Inter", system-ui, -apple-system, sans-serif;
+      padding: 24px;
+    }
+    .card {
+      width: min(960px, 100%);
+      background: linear-gradient(145deg, rgba(30,41,59,0.9), rgba(17,24,39,0.95));
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      backdrop-filter: blur(8px);
+    }
+    header {
+      padding: 26px 32px 18px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 18px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 24px;
+      letter-spacing: -0.01em;
+    }
+    header span {
+      color: var(--muted);
+      font-size: 14px;
+    }
+    main {
+      padding: 24px 32px 32px;
+      display: grid;
+      gap: 18px;
+    }
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 18px;
+      color: var(--text);
+      font-weight: 600;
+      background: linear-gradient(120deg, var(--accent), var(--accent-2));
+      box-shadow: 0 10px 30px rgba(56,189,248,0.25);
+      transition: transform 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+    }
+    button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 34px rgba(56,189,248,0.35);
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+    .ghost {
+      background: transparent;
+      border: 1px solid rgba(148,163,184,0.35);
+      box-shadow: none;
+    }
+    .ghost:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--muted);
+      position: relative;
+      display: inline-block;
+    }
+    .dot.ok { background: #22c55e; box-shadow: 0 0 0 6px rgba(34,197,94,0.15); }
+    .dot.busy { background: #f97316; box-shadow: 0 0 0 6px rgba(249,115,22,0.15); }
+    .log {
+      background: #0b1220;
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 12px;
+      padding: 16px;
+      min-height: 200px;
+      font-family: var(--mono);
+      white-space: pre-wrap;
+      overflow: auto;
+    }
+    .tag {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(56,189,248,0.12);
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 0.02em;
+    }
+    @media (max-width: 640px) {
+      header, main { padding: 18px; }
+      header h1 { font-size: 20px; }
+      .controls { flex-direction: column; }
+      button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <header>
+      <div>
+        <h1>Copilot ASCII Figure Lab</h1>
+        <span>Backend on localhost:5001 · Generates text-based figures into <code>data/</code></span>
+      </div>
+      <span class="tag" id="latestName">No figure yet</span>
+    </header>
+    <main>
+      <div class="controls">
+        <button id="triggerBtn">Trigger</button>
+        <button id="showBtn" class="ghost" disabled>Show</button>
+        <div class="status" id="status">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">Idle</span>
+        </div>
+      </div>
+      <div class="log" id="output">Click "Trigger" to generate a new figure.</div>
+    </main>
+  </div>
+
+  <script>
+    const triggerBtn = document.getElementById('triggerBtn');
+    const showBtn = document.getElementById('showBtn');
+    const output = document.getElementById('output');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const latestName = document.getElementById('latestName');
+
+    function setStatus(state, text) {
+      statusDot.classList.remove('ok', 'busy');
+      if (state === 'busy') statusDot.classList.add('busy');
+      if (state === 'ok') statusDot.classList.add('ok');
+      statusText.textContent = text;
+    }
+
+    triggerBtn.addEventListener('click', async () => {
+      triggerBtn.disabled = true;
+      showBtn.disabled = true;
+      setStatus('busy', 'Generating via Copilot...');
+      output.textContent = 'Requesting Copilot to craft a new figure...';
+
+      try {
+        const res = await fetch('/trigger', { method: 'POST' });
+        if (!res.ok) throw new Error('Trigger failed');
+        const data = await res.json();
+        latestName.textContent = data.filename || 'generated';
+        setStatus('ok', 'Ready to show the new figure');
+        showBtn.disabled = false;
+        output.textContent = data.copilot_log || 'Generation completed. Click "Show" to view.';
+      } catch (err) {
+        console.error(err);
+        setStatus('idle', 'Idle');
+        output.textContent = 'Error triggering generation. See console for details.';
+      } finally {
+        triggerBtn.disabled = false;
+      }
+    });
+
+    showBtn.addEventListener('click', async () => {
+      showBtn.disabled = true;
+      setStatus('busy', 'Fetching latest figure...');
+      try {
+        const res = await fetch('/latest');
+        if (!res.ok) throw new Error('No figure available yet');
+        const data = await res.json();
+        latestName.textContent = data.filename || 'generated';
+        output.textContent = data.content || '(empty file)';
+        setStatus('ok', 'Showing latest figure');
+      } catch (err) {
+        console.error(err);
+        setStatus('idle', 'Idle');
+        output.textContent = 'No figure available yet. Trigger a generation first.';
+      } finally {
+        showBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
